@@ -339,6 +339,10 @@ Variables Initialize(void) //for pybind
     {
       prepare_MixtureStats(Vars.SystemComponents[i]);
     }
+    else
+    {
+      check_IdentitySwap_SingleAdsorbate(Vars.SystemComponents[i]);
+    }
     ///////////////////////////////////////////////////////////////////
     // Calculate & Initialize Ewald for the Initial state of the box //
     ///////////////////////////////////////////////////////////////////

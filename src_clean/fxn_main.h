@@ -657,3 +657,19 @@ inline void prepare_MixtureStats(Components& SystemComponents)
   }
   fprintf(SystemComponents.OUTPUT, "=================================================\n");
 }
+
+//For a box with fewer than two adsorbate species, where prepare_MixtureStats is not called.//
+//Identity swap needs two adsorbate species; with one, every attempt returns without doing anything (see IdentitySwapMove).//
+//The per-pair counters are sized here as well, because Print_IdentitySwap_Statistics reads them for a component//
+//that sets IdentityChangeProbability.//
+inline void check_IdentitySwap_SingleAdsorbate(Components& SystemComponents)
+{
+  for(size_t j = 0; j < SystemComponents.NComponents.x; j++)
+  {
+    SystemComponents.Moves[j].IdentitySwap_Total_TO.resize(SystemComponents.NComponents.x, 0);
+    SystemComponents.Moves[j].IdentitySwap_Acc_TO.resize(SystemComponents.NComponents.x,   0);
+    //Probabilities are accumulated at this point, so the identity-swap weight is the difference to the previous rung//
+    if(j >= SystemComponents.NComponents.y && SystemComponents.Moves[j].IdentitySwapProb - SystemComponents.Moves[j].ReinsertionProb > 1e-10)
+      fprintf(SystemComponents.OUTPUT, "WARNING: Component [%zu] (%s) has IdentityChangeProbability > 0 but there is only one adsorbate species; identity-swap attempts will do nothing. Set it to 0 and use ReinsertionProbability instead.\n", j, SystemComponents.MoleculeName[j].c_str());
+  }
+}
