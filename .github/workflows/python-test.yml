@@ -8,17 +8,23 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@v7
     - name: Set up Python
-      uses: actions/setup-python@v2
+      uses: actions/setup-python@v7
       with:
-        python-version: '3.9'  # Specify the Python version
+        python-version: '3.12'  # Specify the Python version
 
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
+    - name: Check the C++ compiler
+      # The CPU-only tests (test_gpu_compat_shim.py, test_min_image_guard.py) preprocess or compile
+      # small host programs with g++. No GPU and no CUDA toolkit are needed.
+      run: |
+        g++ --version || (sudo apt-get update && sudo apt-get install -y g++)
+
     - name: Run pytest
       run: |
-        cd Examples/; pytest -s # Assuming your tests are in the 'tests' directory
+        cd Examples/; pytest -s -rs # the tests are the test_*.py files in Examples/; -rs lists skipped tests
