@@ -549,6 +549,7 @@ static __global__ void get_new_position(Simulations& Sim, ForceField FF, size_t 
       if(i > 0)
       {
         double3 Vec = pos - Sim.d_a[SelectedComponent].pos[start_position];
+        PBC_Intra(Vec, Sim.Box.Cell, Sim.Box.InverseCell); //the template (first molecule of the component) may span a periodic boundary//
         Rotate_Quaternions(Vec, RANDOM[index + 1]);
         Sim.New.pos[i] = Vec + NEW_COM;
       }
@@ -567,12 +568,14 @@ static __global__ void get_new_position(Simulations& Sim, ForceField FF, size_t 
       Sim.Old.scaleCoul[i] = scaleCoul; 
       Sim.Old.Type[i] = Type; 
       Sim.Old.MolID[i] = MolID;
+      break; //a deletion has no new configuration: do not fall through into SPECIAL_ROTATION, which reads atom start_position + 1//
     }
     
     case SPECIAL_ROTATION:
     {
       // Rotation around axis (first/second atom) in the molecule //
       Sim.New.pos[i] = pos - Sim.d_a[SelectedComponent].pos[start_position];
+      PBC_Intra(Sim.New.pos[i], Sim.Box.Cell, Sim.Box.InverseCell); //lever arm from the first atom: minimum-image vector//
       
       const double3 Angle = MaxChange * 2.0 * (RANDOM[index] - 0.5);
       //Take direction, normalize//
@@ -580,6 +583,7 @@ static __global__ void get_new_position(Simulations& Sim, ForceField FF, size_t 
       //if(i == 0)
       //{ 
         Axis = Sim.d_a[SelectedComponent].pos[start_position + 1] - Sim.d_a[SelectedComponent].pos[start_position];
+        PBC_Intra(Axis, Sim.Box.Cell, Sim.Box.InverseCell); //rotation axis (atom 1 minus atom 0): minimum-image vector//
         double norm = sqrt(dot(Axis, Axis));
         Axis *= 1.0/norm;
         //printf("Atom %lu, DistVec: %.5f %.5f %.5f\n", i, Sim.New.pos[i].x, Sim.New.pos[i].y, Sim.New.pos[i].z);
