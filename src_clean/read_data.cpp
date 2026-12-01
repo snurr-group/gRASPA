@@ -1471,6 +1471,75 @@ void CheckFrameworkComponentAtomOrder(Components& SystemComponents, std::vector<
   
 } 
 
+/*
+ * Makes every molecule of one separated framework component whole, in fractional coordinates of the UNIT cell.
+ * It has to be done before the unit cell is replicated: a molecule that a CIF file lists wrapped into the unit
+ * cell is otherwise stored, for UnitCells > 1, in pieces that are a unit-cell vector apart, and a unit-cell
+ * vector is not a box vector, so the minimum image of the box (PBC_Intra in the moves) cannot bring the pieces
+ * together again.
+ * The first atom of a molecule stays where the CIF file puts it. The other atoms are placed one at a time: the
+ * atom whose nearest image is closest to an atom already placed comes next, and it is moved by whole unit-cell
+ * vectors to that image (the rounding rule of PBC and PBC_Intra, distances in Angstrom). An atom that needs no
+ * shift is left unchanged, bit for bit, so a molecule that the CIF file lists whole is not touched.
+ * Limit: every atom must have another atom of its molecule within half the smallest width of the unit cell
+ * (bonded atoms always do); the molecule itself may be longer than that.
+ *
+ * @param fpos     Fractional positions of the atoms of the component, ordered molecule by molecule.
+ * @param MolID    Molecule ID of each atom.
+ * @param UnitCell The three unit-cell vectors, vector j in UnitCell[j*3+0..2] (the layout of Box.Cell).
+ * @return Number of atoms that were moved.
+ */
+size_t MakeFrameworkComponentMoleculesWhole(std::vector<double3>& fpos, const std::vector<size_t>& MolID, const double* UnitCell)
+{
+  size_t NumberOfAtomsMoved = 0;
+  size_t First = 0;
+  while(First < fpos.size())
+  {
+    size_t End = First + 1;
+    while(End < fpos.size() && MolID[End] == MolID[First]) End++; //atoms First to End - 1 are one molecule//
+    const size_t Size = End - First;
+    std::vector<bool>    Placed(Size, false);
+    std::vector<double>  NearestDistanceSquared(Size, DBL_MAX); //to the atoms placed so far//
+    std::vector<double3> Shift(Size, {0.0, 0.0, 0.0});          //unit-cell vectors that bring the atom to that image//
+    Placed[0] = true;
+    size_t LastPlaced = 0;
+    for(size_t count = 1; count < Size; count++)
+    {
+      size_t Next = Size;
+      for(size_t i = 1; i < Size; i++)
+      {
+        if(Placed[i]) continue;
+        const double sx = fpos[First + i].x - fpos[First + LastPlaced].x;
+        const double sy = fpos[First + i].y - fpos[First + LastPlaced].y;
+        const double sz = fpos[First + i].z - fpos[First + LastPlaced].z;
+        const int nx = static_cast<int>(sx + ((sx >= 0.0) ? 0.5 : -0.5));
+        const int ny = static_cast<int>(sy + ((sy >= 0.0) ? 0.5 : -0.5));
+        const int nz = static_cast<int>(sz + ((sz >= 0.0) ? 0.5 : -0.5));
+        const double fx = sx - nx, fy = sy - ny, fz = sz - nz;
+        const double x = fx*UnitCell[0*3+0] + fy*UnitCell[1*3+0] + fz*UnitCell[2*3+0];
+        const double y = fx*UnitCell[0*3+1] + fy*UnitCell[1*3+1] + fz*UnitCell[2*3+1];
+        const double z = fx*UnitCell[0*3+2] + fy*UnitCell[1*3+2] + fz*UnitCell[2*3+2];
+        const double DistanceSquared = x*x + y*y + z*z;
+        if(DistanceSquared < NearestDistanceSquared[i])
+        {
+          NearestDistanceSquared[i] = DistanceSquared;
+          Shift[i] = {static_cast<double>(nx), static_cast<double>(ny), static_cast<double>(nz)};
+        }
+        if(Next == Size || NearestDistanceSquared[i] < NearestDistanceSquared[Next]) Next = i;
+      }
+      if(Shift[Next].x != 0.0 || Shift[Next].y != 0.0 || Shift[Next].z != 0.0)
+      {
+        fpos[First + Next].x -= Shift[Next].x; fpos[First + Next].y -= Shift[Next].y; fpos[First + Next].z -= Shift[Next].z;
+        NumberOfAtomsMoved ++;
+      }
+      Placed[Next] = true;
+      LastPlaced = Next;
+    }
+    First = End;
+  }
+  return NumberOfAtomsMoved;
+}
+
 void CheckFrameworkCIF(Boxsize& Box, PseudoAtomDefinitions& PseudoAtom, std::string& Frameworkfile, bool UseChargeFromCIF, double3 NumberUnitCells, Components& SystemComponents)
 {
   std::vector<std::string> termsScannedLined{};
@@ -1705,6 +1774,17 @@ void CheckFrameworkCIF(Boxsize& Box, PseudoAtomDefinitions& PseudoAtom, std::str
     //printf("component %zu, totalmass: %.5f\n", asd, totalmass[asd]);
   //Zhao's note: Need to sort the atom positions for the framework component to match the order in Framework_Component definition files, see Hilal's example//
   CheckFrameworkComponentAtomOrder(SystemComponents, unit_fpos, unit_scale, unit_charge, unit_scaleCoul, unit_Type, unit_MolID, unit_AtomIndex);
+  //A molecule of a separated framework component may be listed in the CIF file wrapped into the unit cell: make it whole before replication//
+  const double UnitCell[9] = {Box.Cell[0]/NumberUnitCells.x, Box.Cell[1]/NumberUnitCells.x, Box.Cell[2]/NumberUnitCells.x,
+                              Box.Cell[3]/NumberUnitCells.y, Box.Cell[4]/NumberUnitCells.y, Box.Cell[5]/NumberUnitCells.y,
+                              Box.Cell[6]/NumberUnitCells.z, Box.Cell[7]/NumberUnitCells.z, Box.Cell[8]/NumberUnitCells.z};
+  for(size_t comp = 1; comp < SystemComponents.NComponents.y; comp++)
+    if(SystemComponents.FrameworkComponentDef[comp].SeparatedComponent)
+    {
+      const size_t NumberOfAtomsMoved = MakeFrameworkComponentMoleculesWhole(unit_fpos[comp], unit_MolID[comp], UnitCell);
+      if(NumberOfAtomsMoved > 0)
+        fprintf(SystemComponents.OUTPUT, "CIF file: %zu atom(s) of framework component %zu moved by unit-cell vectors to make its molecules whole\n", NumberOfAtomsMoved, comp);
+    }
   
   //Zhao's note: consider separating the duplication of supercell from reading unit cell values//
   //It may cause strange bugs if the MolID for atoms are not continuous//
