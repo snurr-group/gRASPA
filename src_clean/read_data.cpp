@@ -2056,9 +2056,14 @@ void ReadFramework(Boxsize& Box, PseudoAtomDefinitions& PseudoAtom, size_t Frame
       Frameworkname = termsScannedLined[1 + FrameworkIndex];
       //printf("Reading Framework %zu, FrameworkName: %s\n", FrameworkIndex, Frameworkname.c_str());
     }
-    if (str.find("UnitCells " + std::to_string(FrameworkIndex), 0) != std::string::npos) // get the molecule name
+    //"UnitCells <framework index> nx ny nz": compare whole words, so that any number of spaces or tabs may//
+    //separate them and framework 1 does not take the line of framework 10                                //
+    if (str.find("UnitCells", 0) != std::string::npos)
     {
       Split_Tab_Space(termsScannedLined, str);
+      if (termsScannedLined.size() < 2 || termsScannedLined[0] != "UnitCells") continue;
+      if (termsScannedLined[1] != std::to_string(FrameworkIndex)) continue;
+      if (termsScannedLined.size() < 5) throw std::runtime_error("UnitCells line needs a framework index and three numbers: UnitCells <index> nx ny nz");
       NumberUnitCells.x = std::stod(termsScannedLined[2]);
       NumberUnitCells.y = std::stod(termsScannedLined[3]);
       NumberUnitCells.z = std::stod(termsScannedLined[4]);
