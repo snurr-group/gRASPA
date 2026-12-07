@@ -93,6 +93,17 @@ void Split_Tab_Space(std::vector<std::string>& termsScannedLined, std::string& s
   termsScannedLined = split(str, ' ');
 }
 
+//Is this line of simulation.input the first line of adsorbate component Index: "Component <Index> MoleculeName <name>"?//
+//Whole words are compared, so any number of spaces or tabs may separate them, and Component 1 is not Component 10    //
+static bool IsComponentLine(const std::string& str, size_t Index)
+{
+  if (str.find("Component", 0) == std::string::npos) return false;
+  std::string line = str;
+  std::vector<std::string> terms{};
+  Split_Tab_Space(terms, line);
+  return terms.size() >= 2 && terms[0] == "Component" && terms[1] == std::to_string(Index);
+}
+
 void FindIfInputIsThere(std::string& InputCommand, std::string& exepath)
 {
   bool exist = false;
@@ -343,7 +354,7 @@ void read_simulation_input(Variables& Vars, bool *ReadRestart, bool *SameFramewo
     }
     //Check number of adsorbates to process, need to put them in serial order//
     //Component 0, Component 1, ...//
-    if (str.find("Component " + std::to_string(tempNComp), 0) != std::string::npos)
+    if (IsComponentLine(str, tempNComp))
     {
       tempNComp ++;
     }
@@ -2399,12 +2410,11 @@ void read_component_values_from_simulation_input(Variables& Vars, Components& Sy
 
   TMMC temp_tmmc;
 
-  std::string start_string = "Component " + std::to_string(AdsorbateComponent); //start when reading "Component 0" for example
-  std::string terminate_string="Component " + std::to_string(Terminatecomponent);     //terminate when reading "Component 1", if we are interested in Component 0
+  std::string start_string = "Component " + std::to_string(AdsorbateComponent); //"Component 0" for example, for the printout
   //first get the line number of the destinated component
   while (std::getline(file, str))
   {
-    if(str.find(start_string, 0) != std::string::npos){break;}
+    if(IsComponentLine(str, AdsorbateComponent)){break;}
     start_counter++;
   }
   //printf("%s starts at line number %zu\n", start_string.c_str(), start_counter); 
@@ -2416,14 +2426,14 @@ void read_component_values_from_simulation_input(Variables& Vars, Components& Sy
   
   while (std::getline(file, str))
   {
-    if(str.find(terminate_string, 0) != std::string::npos)
+    if(IsComponentLine(str, Terminatecomponent)) //terminate when reading "Component 1", if we are interested in Component 0
     {
-      //printf("Found terminate string [%s]\n", terminate_string.c_str());
+      //printf("Found terminate string [Component %zu]\n", Terminatecomponent);
       break;
     }
     if(counter >= start_counter) //start reading after touching the starting line number
     {
-      if (str.find(start_string, 0) != std::string::npos) // get the molecule name
+      if (IsComponentLine(str, AdsorbateComponent)) // get the molecule name
       {
         Split_Tab_Space(termsScannedLined, str);
         MolName = termsScannedLined[3];

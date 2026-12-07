@@ -1,5 +1,6 @@
 # Regression test for keywords of simulation.input that carry an index:
 #   UnitCells <framework index> nx ny nz
+#   Component <adsorbate index> MoleculeName <name>
 #
 # ReadFramework (read_data.cpp) used to look for the text "UnitCells 0" (the keyword,
 # exactly one space, the index) anywhere in the line. "UnitCells  0 2 2 2" (two spaces)
@@ -8,18 +9,28 @@
 # take the line "UnitCells 10 ...". The reader now splits the line into words and
 # compares the first word with the keyword and the second word with the index.
 #
+# "Component <index>" was found in the same way in two places: where the adsorbate
+# components are counted (read_simulation_input) and where the lines of one component
+# are read (read_component_values_from_simulation_input). "Component  1 ..." (two
+# spaces) was not counted, without a message, and the run went on with one component
+# fewer. Both places now ask IsComponentLine, which compares whole words.
+#
 # Two kinds of checks:
 #   1. CPU only (no GPU, no CUDA toolkit): the first part of ReadFramework, up to the
 #      "Cannot find the framework" check, is cut out of read_data.cpp together with the
 #      line-splitting functions and compiled into a small host program (g++). The program
 #      reads a simulation.input written by the test and prints the unit-cell numbers
 #      that ReadFramework has at that point, or the text of the error it throws.
+#      IsComponentLine is compiled into the same program and asked about every line;
+#      that the two readers of "Component" call it is checked in the text of the source.
 #   2. Whole program, only when GRASPA_BIN names a gRASPA executable (needs a GPU):
-#      Examples/CO2-MFI is run for zero cycles with the line written in several ways,
-#      and the box volume in the output is compared.
+#      Examples/CO2-MFI and Examples/Bae-Mixture are run for zero cycles with the lines
+#      written in several ways, and the box volume and the components in the output
+#      are compared.
 #
 # Limits. Check 1 covers the lines of ReadFramework before the framework file is
-# opened; what the rest of the program does with the numbers is seen by check 2 only.
+# opened, and IsComponentLine by itself; what the rest of the program does with the
+# numbers and the component lines is seen by check 2 only.
 # A simulation.input with Windows line ends on every line is not readable for other
 # reasons (the framework file type is read as "cif\r"); the test puts a Windows line
 # end on the UnitCells line alone.
@@ -59,6 +70,7 @@ struct Components { int3 NumberofUnitCells = {0, 0, 0}; };
 //REPLACE_TABS//
 //SPLIT_TAB_SPACE//
 //CASE_COMPARE//
+//IS_COMPONENT_LINE//
 
 //The first part of ReadFramework, as it is in read_data.cpp, closed by a line that prints what was read//
 //READ_FRAMEWORK//
@@ -66,10 +78,24 @@ struct Components { int3 NumberofUnitCells = {0, 0, 0}; };
               SystemComponents.NumberofUnitCells.x, SystemComponents.NumberofUnitCells.y, SystemComponents.NumberofUnitCells.z);
 }
 
-//Reads simulation.input of the working directory for the framework index given as the argument//
+//Reads simulation.input of the working directory for the framework index given as the argument.          //
+//With the argument "components": for every line, the adsorbate index it starts (IsComponentLine), or -1.//
 int main(int argc, char** argv)
 {
   if(argc != 2) return 2;
+  if(std::string(argv[1]) == "components")
+  {
+    std::ifstream file("simulation.input");
+    std::string str;
+    while (std::getline(file, str))
+    {
+      int index = -1;
+      for(size_t k = 0; k < 64; k++)
+        if(IsComponentLine(str, k)) { if(index != -1) return 3; index = static_cast<int>(k); }
+      std::printf("%d\n", index);
+    }
+    return 0;
+  }
   Boxsize Box; PseudoAtomDefinitions PseudoAtom; Components SystemComponents;
   try
   {
@@ -148,6 +174,7 @@ def reader(tmp_path_factory):
                          ("//REPLACE_TABS//", _function(source, "replaceTabsWithSpaces")),
                          ("//SPLIT_TAB_SPACE//", _function(source, "Split_Tab_Space")),
                          ("//CASE_COMPARE//", _function(source, "caseInSensStringCompare")),
+                         ("//IS_COMPONENT_LINE//", _function(source, "IsComponentLine")),
                          ("//READ_FRAMEWORK//", _read_framework_until_the_framework_is_found(source))):
         program = program.replace(marker, text)
     cc = next((path for path in map(shutil.which, ("g++", "clang++", "c++")) if path), None)
@@ -257,6 +284,101 @@ def test_shipped_examples_read_as_before(reader, tmp_path):
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# Component <index>
+# ---------------------------------------------------------------------------------------------------------------
+
+def _component_lines(reader, folder, content):
+    """For every line of a simulation.input with this content: the adsorbate index for which IsComponentLine
+    says yes, or -1."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "simulation.input").write_bytes(content)
+    out = subprocess.run([reader, "components"], cwd=str(folder), capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, f"the input reader harness failed ({out.returncode}):\n{out.stdout}\n{out.stderr}"
+    return [int(word) for word in out.stdout.split()]
+
+
+def _number_of_components(indices):
+    """The count of read_simulation_input: Component 0, Component 1, ... are counted in the order of the file."""
+    count = 0
+    for index in indices:
+        if index == count:
+            count += 1
+    return count
+
+
+COMPONENT_LINES = [
+    ("Component 0 MoleculeName CO2", 0),
+    ("            IdealGasRosenbluthWeight 1.0", -1),
+    ("            SwapProbability 1.0", -1),
+    ("Component  1 MoleculeName methane", 1),
+    ("Component\t2\tMoleculeName\tN2", 2),
+    ("  Component 3 MoleculeName Ar", 3),
+    ("\tComponent \t 4  MoleculeName Kr ", 4),
+    ("Component          5 MoleculeName Xe", 5),
+    ("Component 10 MoleculeName He", 10),
+    ("Component  11 MoleculeName Ne", 11),
+    ("SeparateFrameworkComponents yes", -1),
+    ("  NumberofFrameworkComponents 2", -1),
+    ("Framework_Component_ 1", -1),
+    ("END_OF_Framework_Component_ 1", -1),
+    ("Components 1", -1),
+    ("Component", -1),
+    ("", -1),
+]
+
+
+def test_component_line_is_found_however_the_words_are_separated(reader, tmp_path):
+    content = "".join(line + "\n" for line, _ in COMPONENT_LINES).encode()
+    found = _component_lines(reader, tmp_path, content)
+    # Component 1 is not found in the lines of Component 10 and 11, and the keywords of the framework components are not adsorbates
+    assert found == [index for _, index in COMPONENT_LINES]
+    assert _number_of_components(found) == 6
+
+
+def test_component_written_with_two_spaces_is_counted(reader, tmp_path):
+    for number, second in enumerate(("Component 1 MoleculeName methane", "Component  1 MoleculeName methane",
+                                     "Component\t1 MoleculeName methane", "Component 1\tMoleculeName\tmethane")):
+        content = ("Component 0 MoleculeName CO2\n  SwapProbability 1.0\n" + second + "\n  SwapProbability 1.0\n").encode()
+        found = _component_lines(reader, tmp_path / str(number), content)
+        assert found == [0, -1, 1, -1] and _number_of_components(found) == 2, second
+
+
+def test_readers_of_component_compare_whole_words():
+    source = _read("read_data.cpp")
+    count = _function(source, "read_simulation_input")
+    assert re.search(r"if\s*\(\s*IsComponentLine\s*\(\s*str\s*,\s*tempNComp\s*\)\s*\)\s*\{\s*tempNComp\s*\+\+\s*;\s*\}", count), (
+        "read_simulation_input does not count the adsorbate components with IsComponentLine(str, tempNComp)")
+    reader_of_one = _function(source, "read_component_values_from_simulation_input")
+    assert len(re.findall(r"IsComponentLine\s*\(\s*str\s*,\s*AdsorbateComponent\s*\)", reader_of_one)) == 2, (
+        "read_component_values_from_simulation_input: the first line of the component is looked for twice with IsComponentLine")
+    assert len(re.findall(r"IsComponentLine\s*\(\s*str\s*,\s*Terminatecomponent\s*\)", reader_of_one)) == 1, (
+        "read_component_values_from_simulation_input: the first line of the next component is looked for with IsComponentLine")
+    for name, body in (("read_simulation_input", count), ("read_component_values_from_simulation_input", reader_of_one)):
+        assert not re.search(r"\.find\s*\(\s*\"Component \"\s*\+", body), f"{name}: search for the text \"Component <index>\" with one space"
+        assert not re.search(r"\.find\s*\(\s*(start_string|terminate_string)\b", body), f"{name}: search for the text \"Component <index>\" with one space"
+
+
+def test_components_of_shipped_examples_are_found_as_before(reader, tmp_path):
+    # In every simulation.input of the examples, the new rule counts the components that the search for the text
+    # "Component <index>" counted, and starts each of them at the same line.
+    files, components = 0, 0
+    for number, path in enumerate(sorted(glob.glob(os.path.join(EXAMPLES, "**", "simulation.input"), recursive=True))):
+        with open(path, "rb") as handle:
+            content = handle.read()
+        lines = content.decode().split("\n")
+        first_lines = []
+        for position, line in enumerate(lines):
+            if f"Component {len(first_lines)}" in line:
+                first_lines.append(position)
+        found = _component_lines(reader, tmp_path / str(number), content)
+        assert _number_of_components(found) == len(first_lines), path
+        assert [found.index(index) for index in range(len(first_lines))] == first_lines, path
+        files += 1
+        components += len(first_lines)
+    assert files >= 30 and components > files, (files, components)
+
+
+# ---------------------------------------------------------------------------------------------------------------
 # Whole program (needs a GPU): set GRASPA_BIN to a gRASPA executable, as for run_designated_folders.py
 # ---------------------------------------------------------------------------------------------------------------
 
@@ -302,3 +424,26 @@ def test_whole_program_reads_the_same_box(tmp_path):
     code, text = _run_example(tmp_path / "two-cells", "CO2-MFI", {"UnitCells 0 1 1 1": "UnitCells \t0 1 1  2"})
     assert code == 0, text[-2000:]
     assert abs(_box_volume(text) - 2.0 * volume) < 1e-4
+
+
+def _components(text):
+    """The lines of the output that name the components: how many there are, and each adsorbate as it is read."""
+    return re.findall(r"^.*(?:There are \d+ framework, \d+ Adsorbates, \d+ total Components|READING AdsorbateComponent \d+ \(.*\)).*$", text, flags=re.M)
+
+
+def test_whole_program_reads_the_same_components(tmp_path):
+    first = "Component 0 MoleculeName              CO2"
+    second = "Component 1 MoleculeName              methane"
+    code, text = _run_example(tmp_path / "shipped", "Bae-Mixture", {})
+    assert code == 0, text[-2000:]
+    shipped = _components(text)
+    assert len(shipped) == 3 and "There are 1 framework, 2 Adsorbates, 3 total Components" in shipped[0], shipped
+    assert "AdsorbateComponent 0 (CO2)" in shipped[1] and "AdsorbateComponent 1 (methane)" in shipped[2], shipped
+    volume = _box_volume(text)
+    for name, replace in (("two-spaces", {second: "Component  1 MoleculeName              methane"}),
+                          ("tabs", {first: "Component\t0\tMoleculeName\tCO2", second: "Component\t1 MoleculeName methane"}),
+                          ("both", {first: "  Component   0 MoleculeName CO2", "UnitCells 0 3 3 2": "UnitCells\t 0 3 3 2"})):
+        code, text = _run_example(tmp_path / name, "Bae-Mixture", replace)
+        assert code == 0, f"{name}: the run stopped:\n" + text[-2000:]
+        assert _components(text) == shipped, name
+        assert _box_volume(text) == volume, name
