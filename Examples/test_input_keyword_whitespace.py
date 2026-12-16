@@ -21,16 +21,19 @@
 #      line-splitting functions and compiled into a small host program (g++). The program
 #      reads a simulation.input written by the test and prints the unit-cell numbers
 #      that ReadFramework has at that point, or the text of the error it throws.
-#      IsComponentLine is compiled into the same program and asked about every line;
-#      that the two readers of "Component" call it is checked in the text of the source.
+#      IsComponentLine is compiled into the same program and asked about every line.
+#      The two readers of "Component" are too large to compile alone: that they call
+#      IsComponentLine, and what they do when it says yes, is checked in the text of
+#      the source, statement by statement.
 #   2. Whole program, only when GRASPA_BIN names a gRASPA executable (needs a GPU):
 #      Examples/CO2-MFI and Examples/Bae-Mixture are run for zero cycles with the lines
 #      written in several ways, and the box volume and the components in the output
 #      are compared.
 #
 # Limits. Check 1 covers the lines of ReadFramework before the framework file is
-# opened, and IsComponentLine by itself; what the rest of the program does with the
-# numbers and the component lines is seen by check 2 only.
+# opened, and IsComponentLine by itself. The readers of "Component" are not executed
+# by check 1: a change of their logic that keeps the checked statements is seen by
+# check 2 only, as is what the rest of the program does with the numbers.
 # A simulation.input with Windows line ends on every line is not readable for other
 # reasons (the framework file type is read as "cif\r"); the test puts a Windows line
 # end on the UnitCells line alone.
@@ -54,7 +57,6 @@ HARNESS = r"""
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -344,18 +346,28 @@ def test_component_written_with_two_spaces_is_counted(reader, tmp_path):
 
 
 def test_readers_of_component_compare_whole_words():
+    # The readers are not executed here (see the limits at the top): their statements are checked as text, with
+    # comments and all white space removed.
     source = _read("read_data.cpp")
-    count = _function(source, "read_simulation_input")
-    assert re.search(r"if\s*\(\s*IsComponentLine\s*\(\s*str\s*,\s*tempNComp\s*\)\s*\)\s*\{\s*tempNComp\s*\+\+\s*;\s*\}", count), (
+    count = "".join(_function(source, "read_simulation_input").split())
+    assert "if(IsComponentLine(str,tempNComp)){tempNComp++;}" in count, (
         "read_simulation_input does not count the adsorbate components with IsComponentLine(str, tempNComp)")
-    reader_of_one = _function(source, "read_component_values_from_simulation_input")
-    assert len(re.findall(r"IsComponentLine\s*\(\s*str\s*,\s*AdsorbateComponent\s*\)", reader_of_one)) == 2, (
-        "read_component_values_from_simulation_input: the first line of the component is looked for twice with IsComponentLine")
-    assert len(re.findall(r"IsComponentLine\s*\(\s*str\s*,\s*Terminatecomponent\s*\)", reader_of_one)) == 1, (
-        "read_component_values_from_simulation_input: the first line of the next component is looked for with IsComponentLine")
+    reader_of_one = "".join(_function(source, "read_component_values_from_simulation_input").split())
+    # 1. the line number of the first line of the component
+    assert "while(std::getline(file,str)){if(IsComponentLine(str,AdsorbateComponent)){break;}start_counter++;}" in reader_of_one, (
+        "read_component_values_from_simulation_input: the first line of the component is not looked for with IsComponentLine")
+    # 2. the reading stops at the first line of the next component
+    assert "size_tTerminatecomponent=AdsorbateComponent+1;" in reader_of_one
+    assert "while(std::getline(file,str)){if(IsComponentLine(str,Terminatecomponent)){break;}if(counter>=start_counter){" in reader_of_one, (
+        "read_component_values_from_simulation_input: the first line of the next component does not end the reading")
+    # 3. the molecule name is the fourth word of the first line, and a line without it stops the run with a message
+    assert re.search(r"if\(counter>=start_counter\)\{if\(IsComponentLine\(str,AdsorbateComponent\)\)\{Split_Tab_Space\(termsScannedLined,str\);"
+                     r"if\(termsScannedLined\.size\(\)<4\)throwstd::runtime_error\(\"[^\"]*\"\);MolName=termsScannedLined\[3\];", reader_of_one), (
+        "read_component_values_from_simulation_input: the molecule name is not read from the line found by IsComponentLine")
     for name, body in (("read_simulation_input", count), ("read_component_values_from_simulation_input", reader_of_one)):
-        assert not re.search(r"\.find\s*\(\s*\"Component \"\s*\+", body), f"{name}: search for the text \"Component <index>\" with one space"
-        assert not re.search(r"\.find\s*\(\s*(start_string|terminate_string)\b", body), f"{name}: search for the text \"Component <index>\" with one space"
+        assert '.find("Component"+' not in body and ".find(start_string" not in body and ".find(terminate_string" not in body, (
+            f"{name}: search for the text \"Component <index>\" with one space")
+        assert body.count("IsComponentLine(") == (1 if name == "read_simulation_input" else 3), name
 
 
 def test_components_of_shipped_examples_are_found_as_before(reader, tmp_path):
@@ -447,3 +459,10 @@ def test_whole_program_reads_the_same_components(tmp_path):
         assert code == 0, f"{name}: the run stopped:\n" + text[-2000:]
         assert _components(text) == shipped, name
         assert _box_volume(text) == volume, name
+
+
+def test_whole_program_stops_on_a_component_line_without_a_name(tmp_path):
+    # "Component  0" alone is counted as a component; its reader stops with a message instead of reading a fourth
+    # word that is not there.
+    code, text = _run_example(tmp_path, "CO2-MFI", {"Component 0 MoleculeName             CO2": "Component  0"})
+    assert code != 0 and "Component <index> MoleculeName <name>" in text, text[-2000:]

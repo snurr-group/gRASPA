@@ -2436,6 +2436,7 @@ void read_component_values_from_simulation_input(Variables& Vars, Components& Sy
       if (IsComponentLine(str, AdsorbateComponent)) // get the molecule name
       {
         Split_Tab_Space(termsScannedLined, str);
+        if (termsScannedLined.size() < 4) throw std::runtime_error("Component line needs a molecule name: Component <index> MoleculeName <name>");
         MolName = termsScannedLined[3];
         SystemComponents.MoleculeName.push_back(MolName);
         std::cout << "-------------- READING Adsorbate" << start_string << " (" << MolName << ")" << " --------------\n";

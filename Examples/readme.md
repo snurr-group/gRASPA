@@ -10,3 +10,10 @@ Wait and see the result!
 pytest -s
 ```
 You can see the energy drift and time elapsed for the test simulations you just run!
+
+# Identity-swap regression check
+```IdentitySwap-IdealGas/``` is a two-component ideal gas (all Lennard-Jones epsilons zero, no charges, empty box) whose
+grand-canonical loadings are known exactly: ```<N_c> = beta * f_c * V```. It exercises the identity-swap move
+(```IdentityChangeProbability```) together with insertions and deletions. ```run_designated_folders.py``` runs it with
+the other test simulations, and ```pytest -s``` (```test_identity_swap_ideal_gas.py```) compares the
+```Overall: Average``` loadings of its ```output.txt``` with the exact values in ```IdentitySwap-IdealGas/README.md```.
