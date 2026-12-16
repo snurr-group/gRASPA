@@ -81,7 +81,9 @@ rule (0.09 and 0.33).
     cd ..
     pytest -s test_identity_swap_ideal_gas.py
 
-The test reads the last loading block of `output.txt` and requires
+`run_designated_folders.py` in `Examples/` does the first two lines for this
+folder together with the other test simulations, and the folder ships the
+`output.txt` of one such run. The test reads the last loading block of `output.txt` and requires
 |<N_c> - B_c| <= 0.03 B_c, and that identity swaps were accepted in both
 directions (insertions and deletions alone would give the exact loadings
 too); it is skipped when `output.txt` is absent. All Rosenbluth weights are

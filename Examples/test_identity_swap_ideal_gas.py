@@ -1,9 +1,10 @@
 """Checks the IdentitySwap-IdealGas example against its exact answer.
 
 The example is a two-component ideal gas, so <N_c> = beta * f_c * V exactly
-(see IdentitySwap-IdealGas/README.md). The loading test is skipped until the
-example has been run and has an output.txt; the parser itself is exercised on
-the shipped XeKr-Mixture output so that it stays in step with the output format.
+(see IdentitySwap-IdealGas/README.md). run_designated_folders.py runs the
+example and writes its output.txt; the loading test is skipped only when that
+file is absent. The parser itself is also exercised on the shipped
+XeKr-Mixture output so that it stays in step with the output format.
 """
 import os
 import re
