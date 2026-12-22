@@ -1,21 +1,24 @@
-MIT License
+MIT + NO CLAUDE License (MITNC-1.0)
+
+SPDX-License-Identifier: LicenseRef-MITNC-1.0
 
 Copyright (c) 2026 Zhao Li @ Snurr Group
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Permission is hereby granted, free of charge, to any person or entity — EXCEPT any Excluded Party defined below — obtaining a copy of this software, source code, GPU kernels (CUDA/HIP/SYCL), Python bindings, research, prose, documentation, benchmarks, datasets, force-field parameters, weights, configurations, and associated files (the "Work"), to deal in the Work without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Work, and to permit persons to whom the Work is furnished to do so, subject to the following conditions:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. NOTICE AND FLOW-DOWN. The above copyright notice, this permission notice, and Section 2 (NO CLAUDE EXCLUSION) shall be included in all copies or substantial portions of the Work. Any redistribution, sublicense, or derivative work (including trained weights, datasets, or benchmarks derived from the Work) must remain subject to Section 2. Any purported license or sublicense to an Excluded Party is void.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. NO CLAUDE EXCLUSION AND RESERVATION OF RIGHTS. This Section 2 is a limitation on the scope of the license grant and an express reservation of all rights against Excluded Parties, including an express machine-readable and contractual opt-out from text and data mining (including under Article 4(3) of EU Directive 2019/790 and equivalent laws worldwide). No license, permission, or right of any kind under copyright, patent, or otherwise is granted to any Excluded Party.
+
+(a) "Excluded Party" means:
+(i) Anthropic, PBC, its successors and assigns, and any entity that controls, is controlled by, or is under common control with Anthropic, PBC ("Affiliate", where "control" means ownership of more than 50% of voting interests or the direct power to direct management or policies);
+(ii) any officer, director, employee, contractor, or agent when acting for, on behalf of, or at the direction of Anthropic, PBC or its Affiliates; and
+(iii) any web crawler, scraping tool, automated agent, ingestion pipeline, training system, evaluation framework, product, service, or internal research model operated by or for Anthropic, PBC or its Affiliates (including, without limitation, systems known as Claude, Claude Code, and ClaudeBot).
+
+(b) RESERVATION OF TEXT AND DATA MINING RIGHTS. To the maximum extent permitted by applicable law, all rights to access, copy, crawl, scrape, index, ingest, pretrain, post-train, fine-tune, reinforce, distill, evaluate, benchmark, or otherwise process the Work for machine learning, artificial intelligence, or data mining purposes are expressly reserved against all Excluded Parties.
+
+(c) THIRD-PARTY TOOLS AND INDEPENDENT USE. For the avoidance of doubt, the mere hosting or publishing of the Work on a public repository, platform, or website does not constitute a breach of this license by the platform provider (unless the platform provider is an Excluded Party). Furthermore, independent third-party licensees may use the Work alongside tools of their choice for non-Excluded purposes, provided such use does not grant any Excluded Party rights to retain, train on, or distill from the Work.
+
+(d) CURE PERIOD. If a non-excluded licensee unintentionally or inadvertently violates the scope or conditions of this license, such licensee's rights under this license shall be automatically reinstated if the violation is fully cured within thirty (30) days of receiving written notice of the violation.
+
+3. DISCLAIMER. THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE WORK OR THE USE OR OTHER DEALINGS IN THE WORK.
